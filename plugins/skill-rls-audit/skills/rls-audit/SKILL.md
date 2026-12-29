@@ -377,12 +377,16 @@ Also ❌ here:
   ```
   **Do not blanket-recommend `search_path = pg_catalog, public`.** Two problems with it:
   `public` is writable on many projects (Check 4b's `CREATE` query tells you whether it is
-  here), and `pg_temp` is searched **implicitly for tables and views even when unlisted**, so
-  a temp table can shadow a name the function relies on. Prefer, in order:
-  1. `SET search_path = ''` and schema-qualify every reference in the body. Verbose, and the
-     only form with nothing left to resolve.
+  here), and `pg_temp` is searched **first for tables, views and types when unlisted**, so a
+  temp table or domain can shadow a name the function relies on. Prefer, in order:
+  1. `SET search_path = '', pg_temp` and schema-qualify every reference in the body. Plain
+     `''` is not enough: a bare `::int8` or `declare x int8` can still resolve to a caller's
+     temp domain.
   2. `SET search_path = pg_catalog, <specific trusted schema>, pg_temp` — naming `pg_temp`
-     **last** so it stops being searched first.
+     **last** so it stops being searched first. A table in any schema not listed must still be
+     qualified.
+
+  Write it as a list: a quoted `'public, pg_temp'` is one schema name and protects nothing.
 
   Read the actual entry rather than checking for presence: a pinned path that starts with
   `"$user"`, or lists a schema anyone can create in, is the same hijack with a green tick.
