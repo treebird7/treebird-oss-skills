@@ -109,7 +109,7 @@ Installing `skill-clodex` pulls `skill-codex` in with it.
 git clone --depth 1 https://github.com/treebird7/treebird-oss-skills.git /tmp/treebird-oss-skills && \
 mkdir -p ~/.claude/skills && \
 for s in codex clodex opencode privacy-review rls-audit sql-review ts-review node-review \
-         ux-foolproof-review hooks-create memory-trim; do \
+         ux-foolproof-review hooks-create memory-trim spidersan; do \
   cp -r /tmp/treebird-oss-skills/plugins/skill-$s/skills/$s ~/.claude/skills/$s; \
 done && \
 rm -rf /tmp/treebird-oss-skills
