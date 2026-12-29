@@ -165,7 +165,8 @@ the **latest / deployed** definition, not the first occurrence. With `--live`, c
 actually deployed.
 
 ### ❌ Error-level
-- **`SECURITY DEFINER` without `SET search_path`** — search-path hijack → privilege escalation. Needs `SET search_path = pg_catalog, public` (pg_catalog first).
+- **`SECURITY DEFINER` with an unqualified built-in type (`::int8`, `declare x text`) and a `search_path` that does not name `pg_temp`, or names it before an explicit `pg_catalog`** — search-path hijack → privilege escalation. Unnamed, `pg_temp` is searched first for relation and type names, so a caller's temp domain can win even under `''` or `pg_catalog` alone. Needs `SET search_path = '', pg_temp` (a list) and schema-qualified names. `pg_temp` is never searched for functions or operators. With no bare names it is ⚠️, see below.
+- **A list that does not protect the name** — an unqualified table, view or custom type, unless its schema is listed before a final `pg_temp`: `'', pg_temp` does not protect a bare `public` table. A quoted `'public, pg_temp'` is ONE schema name and protects nothing. With `--live`, check `pg_proc.proconfig`: `search_path="", pg_temp` is good, `search_path="public, pg_temp"` is not.
 - **`SET search_path` placing `"$user"` or a mutable/untrusted schema ahead of `pg_catalog`** — the same hijack, disguised.
 - **Param-identity with no auth guard** (Bucket 1) — a DEFINER fn takes `p_user_id` / `target_user` / similar and uses it in a `WHERE`/`UPDATE`/`SELECT` without comparing it to the session identity. Any caller passes any id. Fix: self-guard (`IF (SELECT auth.uid()) IS DISTINCT FROM p_user_id AND COALESCE((SELECT auth.role()),'') <> 'service_role' THEN RAISE …`) — or, for server-authoritative writes (minting balance, payouts), lock to the privileged role and stop trusting the param.
 - **No matching REVOKE — severity by bucket.** Postgres grants `EXECUTE` to `PUBLIC` by default, so a new function with no `REVOKE … FROM PUBLIC` is callable by anyone the API exposes. ❌ only for Bucket 1 or 2; ℹ️ for Bucket 3; N/A for Bucket 4.
@@ -174,10 +175,11 @@ actually deployed.
 - **Security-config DML inside a function** — `ALTER ROLE`, `GRANT`, `CREATE POLICY`, `ALTER … OWNER` in a body callable by non-superusers is a privilege-escalation gadget.
 
 ### ⚠️ Warning-level
+- **`SECURITY DEFINER` whose `search_path` is unset or does not end in `pg_temp`, with every name qualified** (e.g. `''` or `pg_catalog, public`) — not exploitable today; the next bare name is.
 - **REVOKE/GRANT signature mismatch** — a `REVOKE`/`GRANT ON FUNCTION public.foo(<sig>)` whose `<sig>` matches no `CREATE FUNCTION` in the file. When a signature changes (a param added or dropped), the old grant lines dangle and the *new overload* ships ungranted-or-unrevoked — a silent way to leave an old vulnerable overload callable.
 - **Unnecessary `SECURITY DEFINER`** — the body touches no RLS-protected table and needs no owner privilege. Prefer `SECURITY INVOKER`.
 - **Reads a sensitive schema without caller filtering** — selects from `auth.users`, `pg_authid`, `pg_roles`, `information_schema`, or app tables holding payments/secrets, with no session-scoped predicate.
-- **`SECURITY DEFINER` on a validation-only trigger function** — no privileged need; if kept for convention, ensure `SET search_path` is present.
+- **`SECURITY DEFINER` on a validation-only trigger function** — no privileged need; if kept for convention, ensure `SET search_path = '', pg_temp` is set and names are qualified.
 
 ### ℹ️ Info-level
 - A read-only DEFINER fn returning user data could document its PII surface (which sensitive columns it exposes) for data-classification review.
